@@ -149,18 +149,23 @@ export async function writeNightToHealthConnect(
   }
 }
 
-/** Nights a watch or another app recorded since `sinceMillis`, oldest first. Empty when not permitted. */
-export async function readWatchNights(sinceMillis: number): Promise<WatchNight[]> {
+/** Sleep a watch or another app wrote since `sinceMillis`, with its stages, as Health Connect gave it. */
+export async function readWatchSleep(sinceMillis: number): Promise<RawWatchSession[]> {
   if (!healthConnectSupported) return [];
   try {
     const result = await SomnaHealthConnect.readSleepSessions({ sinceMillis });
-    return (result?.sessions ?? [])
-      .map(summariseWatchSession)
-      .filter((night): night is WatchNight => night !== null)
-      .sort((a, b) => a.endTimeMillis - b.endTimeMillis);
+    return result?.sessions ?? [];
   } catch {
     return [];
   }
+}
+
+/** Nights summarised for display and check-ins, oldest first. */
+export function summariseWatchNights(raw: RawWatchSession[]): WatchNight[] {
+  return raw
+    .map(summariseWatchSession)
+    .filter((night): night is WatchNight => night !== null)
+    .sort((a, b) => a.endTimeMillis - b.endTimeMillis);
 }
 
 /** [unix seconds, bpm] from Health Connect between the two times, ascending. Empty when not permitted. */

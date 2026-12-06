@@ -5,8 +5,16 @@
 
 import { blendCycle, computeCalibration, estimateCycleFromEpochs } from '../utils/sleepMath.ts';
 import type { CalibrationOutcome, CalibrationRecord, CycleEstimate } from '../utils/sleepMath.ts';
-import type { SleepSessionSummary } from '../utils/sensorMath.ts';
-import { getCalibrationHistory, getSettings, saveCalibrationHistory, saveSettings } from './storageService.ts';
+import type { SleepEpoch, SleepSessionSummary, SleepStageType } from '../utils/sensorMath.ts';
+import type { RawWatchSession } from './wakeQuality.ts';
+import {
+  getCalibrationHistory,
+  getSettings,
+  getWatchCycleCursor,
+  saveCalibrationHistory,
+  saveSettings,
+  saveWatchCycleCursor,
+} from './storageService.ts';
 import type { UserSettings } from './storageService.ts';
 import type { PvtResult } from './pvt.ts';
 
@@ -59,6 +67,58 @@ export function learnCycleFromLateNight(session: SleepSessionSummary): UserSetti
   const next = blendCycle(settings.personalCycleMinutes, estimate.minutes, estimate.confidence);
   if (next === settings.personalCycleMinutes || !saveSettings({ personalCycleMinutes: next }).ok) return null;
   return getSettings();
+}
+
+const WATCH_STAGE: Record<string, SleepStageType> = {
+  REM: 'REM',
+  DEEP: 'Deep Slow-Wave',
+  LIGHT: 'Light Sleep',
+  SLEEPING: 'Light Sleep',
+  AWAKE: 'Awake',
+};
+
+/** A night as the watch's app staged it, turned into one-minute epochs; minutes with no stage count as awake. */
+export function epochsFromWatchNight(night: RawWatchSession): SleepEpoch[] {
+  const stages = night.stages ?? [];
+  const minutes = Math.floor((night.endTimeMillis - night.startTimeMillis) / 60_000);
+  return Array.from({ length: Math.max(0, minutes) }, (_, m) => {
+    const mid = night.startTimeMillis + m * 60_000 + 30_000;
+    const stage = stages.find((s) => s.startTimeMillis <= mid && mid < s.endTimeMillis);
+    return {
+      timestamp: night.startTimeMillis + (m + 1) * 60_000,
+      relativeMinute: m,
+      stage: (stage && WATCH_STAGE[stage.stage]) || 'Awake',
+      respirationBpm: 0,
+      movementIntensity: 0,
+      snoreActive: false,
+      breathConfidence: 0,
+    };
+  });
+}
+
+/**
+ * Learns cycle length from sleep a watch's app wrote to Health Connect with REM stages, oldest first, each
+ * night once (a stored cursor remembers the newest one used). On first connect this takes in the whole
+ * history Health Connect allows (about 30 days); afterwards one night at a time.
+ * ponytail: a night that also re-scored a Honeyrise session from Health Connect heart rate counts twice.
+ * Returns the saved settings and how many nights moved the cycle, or null when none did.
+ */
+export function learnCycleFromWatchNights(nights: RawWatchSession[]): { settings: UserSettings; nights: number } | null {
+  const cursor = getWatchCycleCursor();
+  const fresh = nights.filter((n) => n.endTimeMillis > cursor).sort((a, b) => a.endTimeMillis - b.endTimeMillis);
+  if (!fresh.length) return null;
+  const settings = getSettings();
+  let cycle = settings.personalCycleMinutes;
+  let used = 0;
+  for (const night of fresh) {
+    const estimate = estimateCycleFromEpochs(epochsFromWatchNight(night));
+    const next = blendCycle(cycle, estimate.minutes, estimate.confidence);
+    if (next !== cycle) used++;
+    cycle = next;
+  }
+  saveWatchCycleCursor(fresh[fresh.length - 1].endTimeMillis);
+  if (!used || !saveSettings({ personalCycleMinutes: cycle }).ok) return null;
+  return { settings: getSettings(), nights: used };
 }
 
 export function applyMorningCalibration(request: CalibrationRequest): CalibrationResult {

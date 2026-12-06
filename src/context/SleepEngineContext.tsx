@@ -10,7 +10,7 @@ import React, {
 
 import { alarmService, computeNextDeadline } from '../services/alarmService.ts';
 import type { AlarmFireReason, AlarmStatus } from '../services/alarmService.ts';
-import { applyMorningCalibration, learnCycleFromLateNight } from '../services/calibrationService.ts';
+import { applyMorningCalibration, learnCycleFromLateNight, learnCycleFromWatchNights } from '../services/calibrationService.ts';
 import type { CalibrationResult } from '../services/calibrationService.ts';
 import { somnaHaptics } from '../services/hapticEngine.ts';
 import type { AlarmOutputMode, HapticStrength } from '../services/hapticEngine.ts';
@@ -23,7 +23,8 @@ import type { SensorStatus } from '../services/sensorEngine.ts';
 import { somnaSleepStageEngine } from '../services/sleepStageEngine.ts';
 import {
   getHealthConnectStatus,
-  readWatchNights,
+  readWatchSleep,
+  summariseWatchNights,
   readHeartRate,
   healthConnectSupported,
   requestHealthPermissions,
@@ -601,7 +602,20 @@ export const SleepEngineProvider: React.FC<{ children: React.ReactNode }> = ({ c
   /** Reads the watch's recent nights and attaches them to the morning check-ins they belong to. */
   const refreshWatchNights = useCallback(async () => {
     if (!healthConnectSupported) return;
-    const nights = await readWatchNights(Date.now() - 14 * 24 * 60 * 60 * 1000);
+    const DAY = 24 * 60 * 60 * 1000;
+    // 30 days: as far back as Health Connect lets an app read without the extra history permission.
+    const raw = await readWatchSleep(Date.now() - 30 * DAY);
+    const learnedFromWatch = learnCycleFromWatchNights(raw);
+    if (learnedFromWatch) {
+      setSettings(learnedFromWatch.settings);
+      if (learnedFromWatch.nights >= 3) {
+        notify(
+          `Cycle length set to ${Math.round(learnedFromWatch.settings.personalCycleMinutes)} min from ${learnedFromWatch.nights} nights your watch recorded.`,
+          'success'
+        );
+      }
+    }
+    const nights = summariseWatchNights(raw.filter((night) => night.endTimeMillis > Date.now() - 14 * DAY));
     setWatchNights(nights);
     const merged = mergeWatchNights(getCalibrationHistory(), nights);
     if (merged) {
@@ -623,7 +637,7 @@ export const SleepEngineProvider: React.FC<{ children: React.ReactNode }> = ({ c
       }
     }
     if (rescored) setSessions(getSessions());
-  }, []);
+  }, [notify]);
 
   const refreshHealthStatus = useCallback(async () => {
     const status = await getHealthConnectStatus();

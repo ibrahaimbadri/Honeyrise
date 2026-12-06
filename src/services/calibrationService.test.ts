@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { summarizeSleepSession } from '../utils/sensorMath.ts';
 import type { SleepEpoch, SleepSessionSummary } from '../utils/sensorMath.ts';
+import type { RawWatchSession } from './wakeQuality.ts';
 
 const map = new Map<string, string>();
 Object.defineProperty(globalThis, 'localStorage', {
@@ -18,7 +19,7 @@ Object.defineProperty(globalThis, 'localStorage', {
   writable: true,
 });
 
-const { cycleEstimateFor, learnCycleFromLateNight } = await import('./calibrationService.ts');
+const { cycleEstimateFor, epochsFromWatchNight, learnCycleFromLateNight, learnCycleFromWatchNights } = await import('./calibrationService.ts');
 const { getSettings, saveSettings } = await import('./storageService.ts');
 
 /** 400-minute night with REM periods starting every 90 minutes (90, 180, 270, 360). */
@@ -56,4 +57,37 @@ test('a night re-scored later moves the saved cycle length toward its estimate',
   const learned = learnCycleFromLateNight(night(1));
   assert.ok(learned && learned.personalCycleMinutes < 100 && learned.personalCycleMinutes > 90);
   assert.equal(getSettings().personalCycleMinutes, learned.personalCycleMinutes);
+});
+
+/** A 7-hour night as a watch app writes it: 15-minute REM periods every `cycle` minutes, light sleep between. */
+function watchNight(day: number, cycle: number, withStages = true): RawWatchSession {
+  const start = 1_800_000_000_000 + day * 86_400_000;
+  const end = start + 420 * 60_000;
+  const stages: NonNullable<RawWatchSession['stages']> = [];
+  let t = start + 10 * 60_000;
+  for (let rem = start + cycle * 60_000; rem + 15 * 60_000 <= end; rem += cycle * 60_000) {
+    stages.push({ startTimeMillis: t, endTimeMillis: rem, stage: 'LIGHT' });
+    stages.push({ startTimeMillis: rem, endTimeMillis: rem + 15 * 60_000, stage: 'REM' });
+    t = rem + 15 * 60_000;
+  }
+  return { startTimeMillis: start, endTimeMillis: end, source: 'watch.app', stages: withStages ? stages : [] };
+}
+
+test('watch stages become one-minute epochs, unstaged minutes awake', () => {
+  const epochs = epochsFromWatchNight(watchNight(0, 90));
+  assert.equal(epochs.length, 420);
+  assert.equal(epochs[5].stage, 'Awake');
+  assert.equal(epochs[95].stage, 'REM');
+  assert.equal(epochs[50].stage, 'Light Sleep');
+});
+
+test('Health Connect history pulls a shorter-than-90 cycle down, and each night is used once', () => {
+  saveSettings({ personalCycleMinutes: 90 });
+  const history = Array.from({ length: 30 }, (_, d) => watchNight(d, 75));
+  const learned = learnCycleFromWatchNights(history);
+  assert.ok(learned, 'staged nights should teach cycle length');
+  assert.equal(learned.nights, 30);
+  assert.ok(learned.settings.personalCycleMinutes < 80, `expected near 75, got ${learned.settings.personalCycleMinutes}`);
+  assert.equal(learnCycleFromWatchNights(history), null, 'the same nights again change nothing');
+  assert.equal(learnCycleFromWatchNights([watchNight(31, 75, false)]), null, 'a night without stages teaches nothing');
 });

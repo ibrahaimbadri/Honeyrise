@@ -23,6 +23,7 @@ const KEYS = {
   calibration: 'somna_calibration_v2',
   alarm: 'somna_alarm_v2',
   watch: 'somna_watch_recordings_v2',
+  watchCycleCursor: 'somna_watch_cycle_cursor_v1',
   // legacy v1 keys, read once for migration
   legacySettings: 'somna_user_settings_v1',
   legacySessions: 'somna_sleep_sessions_v1',
@@ -617,6 +618,24 @@ export function importAllData(json: string): WriteResult {
     return { ok: true };
   } catch {
     return { ok: false, error: 'That file could not be read as JSON.' };
+  }
+}
+
+/** End time (ms) of the newest Health Connect watch night already used to learn cycle length; 0 = none yet. */
+export function getWatchCycleCursor(): number {
+  try {
+    const value = Number(localStorage.getItem(KEYS.watchCycleCursor));
+    return Number.isFinite(value) && value > 0 ? value : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function saveWatchCycleCursor(endMillis: number): void {
+  try {
+    localStorage.setItem(KEYS.watchCycleCursor, String(endMillis));
+  } catch {
+    /* worst case a night is learned from twice */
   }
 }
 

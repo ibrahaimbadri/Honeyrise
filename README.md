@@ -76,9 +76,13 @@ This matters more than the feature list:
 - Latency: exponential moving average (α = 0.2) of measured sleep onset.
 - Cycle length: starts at 90 minutes and only learns from nights where a watch
   recorded heart rate for at least 80% of your sleep. It is fitted from the gaps
-  between REM periods, weighted by confidence. A phone alone cannot detect REM
-  reliably, so phone-only nights, and nights without a usable fit, hold it
-  **steady**. You can always set it yourself.
+  between REM periods, weighted by confidence, and can move either way between
+  60 and 130 minutes. A phone alone cannot detect REM reliably, so phone-only
+  nights, and nights without a usable fit, hold it **steady**. You can always
+  set it yourself.
+- Already have sleep in Health Connect? If your watch's app writes sleep
+  stages with REM, connecting Health Connect learns your cycle length from up
+  to 30 days of that history straight away, then from each new night once.
 
 **Reader**
 
