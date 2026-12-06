@@ -98,6 +98,30 @@ This matters more than the feature list:
 - Everything stays in local storage. Export/import as JSON, or erase everything,
   from the Trends tab.
 
+## Supported watches
+
+A watch is optional. When paired, the app reads heart rate and steps from
+watches that speak IDO's Bluetooth protocol (service `0x0AF0`), the one behind
+NoiseFit. Only watches advertising that service appear in the pairing list.
+
+| Watch | Status |
+|---|---|
+| Noise "Active GPS" | ✅ Tested |
+| Other Noise / IDO-based watches | ❓ Untested; likely to pair, may need per-model tweaks |
+| Other brands (Mi Band, Amazfit, Galaxy Watch, …) | ❌ Different protocol, not supported |
+
+**Tried another watch?** Open an issue with the model name, whether it showed
+up in the pairing list, and whether heart rate and steps synced. Success or
+failure both help.
+
+Notes for contributors:
+- The protocol is documented in [research/watch/PROTOCOL.md](research/watch/PROTOCOL.md);
+  the driver is [src/services/idoWatch.ts](src/services/idoWatch.ts).
+- Close NoiseFit (force-stop) before syncing: the watch talks to one app at a time.
+- The app only requests *today's* tables, which the watch re-sends every time.
+  History tables are served **once**: if this app takes them, NoiseFit never
+  gets them. Keep it that way unless the user opts in.
+
 ## Run it
 
 ```bash
