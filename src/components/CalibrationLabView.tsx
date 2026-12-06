@@ -78,7 +78,7 @@ export const CalibrationLabView: React.FC = () => {
   const handleDownloadJson = () => {
     const payload = buildSleepReportPayload(latestSession, calibrationHistory);
     downloadFile(
-      `somnacycle-report-${new Date().toISOString().slice(0, 10)}.json`,
+      `honeyrise-report-${new Date().toISOString().slice(0, 10)}.json`,
       JSON.stringify(payload, null, 2),
       'application/json'
     );
@@ -88,7 +88,7 @@ export const CalibrationLabView: React.FC = () => {
   const handleDownloadMarkdown = () => {
     const markdown = formatReportMarkdown(latestSession, calibrationHistory);
     downloadFile(
-      `somnacycle-report-${new Date().toISOString().slice(0, 10)}.md`,
+      `honeyrise-report-${new Date().toISOString().slice(0, 10)}.md`,
       markdown,
       'text/markdown'
     );
