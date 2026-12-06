@@ -529,8 +529,11 @@ export function saveSession(session: SleepSessionSummary): WriteResult {
   const cleaned = sanitiseSession(session);
   if (!cleaned) return { ok: false, error: 'Session data was invalid and was not saved.' };
 
-  let sessions = getSessions().filter((existing) => existing.id !== cleaned.id);
-  sessions.unshift(cleaned);
+  // A re-scored night keeps its place; a new one goes first.
+  let sessions = getSessions();
+  const at = sessions.findIndex((existing) => existing.id === cleaned.id);
+  if (at >= 0) sessions[at] = cleaned;
+  else sessions.unshift(cleaned);
   sessions = sessions.slice(0, MAX_SESSIONS);
 
   let result = writeEnvelope(KEYS.sessions, sessions);

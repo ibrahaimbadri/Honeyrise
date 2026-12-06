@@ -15,7 +15,7 @@ import type { RespirationTelemetry, SleepEpoch, SleepSessionSummary, SleepStageT
 import type { SessionEndReason } from '../utils/sensorMath.ts';
 import { refineStagesWithActigraphy } from './actigraphy.ts';
 import type { ActigraphyRefinement } from './actigraphy.ts';
-import { refineStagesWithHeartRate } from './heartRateStaging.ts';
+import { refineStagesWithHeartRate, watchSummary } from './heartRateStaging.ts';
 
 export interface SessionConfig {
   wakeTime24: string;
@@ -181,22 +181,7 @@ class SleepStageEngine {
       epochs,
       { endReason, smartWakeFired: this.smartWakeFired }
     );
-    if (heart?.applied) {
-      const c = heart.changed;
-      summary.watch = {
-        readings: watchHr.length,
-        notWornMinutes: heart.notWornMinutes,
-        sleepingLowBpm: heart.sleepingLowBpm,
-        avgBpm: heart.avgBpm,
-        rescoredMinutes: c.awake + c.deep + c.rem + c.light,
-        settleBpm: heart.settleBpm,
-        firstHalfBpm: heart.firstHalfBpm,
-        secondHalfBpm: heart.secondHalfBpm,
-        lowAtFraction: heart.lowAtFraction,
-        surges: heart.surges,
-        sleepMinutesWithHr: heart.sleepMinutesWithHr,
-      };
-    }
+    if (heart?.applied) summary.watch = watchSummary(heart, watchHr.length);
     this.stopSession();
     this.events.onSessionFinish?.(summary);
     return summary;

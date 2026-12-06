@@ -410,13 +410,14 @@ export const TrendsView: React.FC = () => {
               {healthStatus?.statusText ?? 'Checking Health Connect…'}
             </p>
 
-            {healthStatus?.available && !(healthStatus.canWriteSleep && healthStatus.canReadSleep) && (
+            {healthStatus?.available &&
+              !(healthStatus.canWriteSleep && healthStatus.canReadSleep && healthStatus.canReadHeartRate) && (
               <button
                 type="button"
                 onClick={() => void connectHealthConnect()}
                 className="w-full min-h-[42px] rounded-xl bg-[#D97736] text-[#070605] text-[12px] font-semibold"
               >
-                {healthStatus.canWriteSleep ? 'Also read sleep from my watch' : 'Connect Health Connect'}
+                {healthStatus.canWriteSleep ? 'Also read sleep and heart rate from my watch' : 'Connect Health Connect'}
               </button>
             )}
 

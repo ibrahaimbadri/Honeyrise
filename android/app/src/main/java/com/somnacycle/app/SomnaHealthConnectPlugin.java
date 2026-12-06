@@ -10,6 +10,7 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.health.connect.client.HealthConnectClient;
 import androidx.health.connect.client.PermissionController;
 import androidx.health.connect.client.permission.HealthPermission;
+import androidx.health.connect.client.records.HeartRateRecord;
 import androidx.health.connect.client.records.Record;
 import androidx.health.connect.client.records.SleepSessionRecord;
 import androidx.health.connect.client.records.metadata.Device;
@@ -63,6 +64,7 @@ public class SomnaHealthConnectPlugin extends Plugin {
 
     private static final String WRITE_SLEEP = "android.permission.health.WRITE_SLEEP";
     private static final String READ_SLEEP = "android.permission.health.READ_SLEEP";
+    private static final String READ_HEART_RATE = "android.permission.health.READ_HEART_RATE";
 
     private ActivityResultLauncher<Set<String>> permissionLauncher;
     private PluginCall pendingPermissionCall;
@@ -85,6 +87,7 @@ public class SomnaHealthConnectPlugin extends Plugin {
                             result.put("granted", list);
                             result.put("canWriteSleep", granted.contains(writeSleepPermission()));
                             result.put("canReadSleep", granted.contains(readSleepPermission()));
+                            result.put("canReadHeartRate", granted.contains(readHeartRatePermission()));
                             pendingPermissionCall.resolve(result);
                             pendingPermissionCall = null;
                         });
@@ -109,6 +112,15 @@ public class SomnaHealthConnectPlugin extends Plugin {
                 JvmClassMappingKt.getKotlinClass(SleepSessionRecord.class));
         } catch (Throwable ignored) {
             return READ_SLEEP;
+        }
+    }
+
+    private String readHeartRatePermission() {
+        try {
+            return HealthPermission.Companion.getReadPermission(
+                JvmClassMappingKt.getKotlinClass(HeartRateRecord.class));
+        } catch (Throwable ignored) {
+            return READ_HEART_RATE;
         }
     }
 
@@ -147,16 +159,19 @@ public class SomnaHealthConnectPlugin extends Plugin {
                     JSArray list = new JSArray();
                     boolean canWrite = false;
                     boolean canRead = false;
+                    boolean canReadHr = false;
                     if (granted != null) {
                         for (String permission : granted) {
                             list.put(permission);
                             if (permission.equals(writeSleepPermission())) canWrite = true;
                             if (permission.equals(readSleepPermission())) canRead = true;
+                            if (permission.equals(readHeartRatePermission())) canReadHr = true;
                         }
                     }
                     result.put("granted", list);
                     result.put("canWriteSleep", canWrite);
                     result.put("canReadSleep", canRead);
+                    result.put("canReadHeartRate", canReadHr);
                     call.resolve(result);
                 } catch (Throwable error) {
                     result.put("canWriteSleep", false);
@@ -189,6 +204,7 @@ public class SomnaHealthConnectPlugin extends Plugin {
         Set<String> permissions = new HashSet<>();
         permissions.add(writeSleepPermission());
         permissions.add(readSleepPermission());
+        permissions.add(readHeartRatePermission());
 
         pendingPermissionCall = call;
         try {
@@ -347,6 +363,63 @@ public class SomnaHealthConnectPlugin extends Plugin {
                     item.put("stages", stages);
                     sessions.put(item);
                 }
+                call.resolve(result);
+            } catch (Throwable error) {
+                result.put("error", describe(error));
+                call.resolve(result);
+            }
+        });
+    }
+
+    /**
+     * Heart-rate samples between {@code startMillis} and {@code endMillis}, as
+     * {@code samples: [[unixSeconds, bpm], ...]} ascending. Empty when not permitted.
+     * Like every Health Connect read, only allowed while the app is on screen.
+     */
+    @PluginMethod
+    public void readHeartRate(PluginCall call) {
+        JSObject result = new JSObject();
+        JSArray samples = new JSArray();
+        result.put("samples", samples);
+        Long start = call.getLong("startMillis");
+        Long end = call.getLong("endMillis");
+        if (sdkStatus() != HealthConnectClient.SDK_AVAILABLE || start == null || end == null || end <= start) {
+            call.resolve(result);
+            return;
+        }
+        final long startMillis = start;
+        final long endMillis = end;
+
+        worker.execute(() -> {
+            try {
+                HealthConnectClient client = HealthConnectClient.Companion.getOrCreate(getContext());
+                String pageToken = null;
+                do {
+                    ReadRecordsRequest<HeartRateRecord> request =
+                        new ReadRecordsRequest<>(
+                            JvmClassMappingKt.getKotlinClass(HeartRateRecord.class),
+                            TimeRangeFilter.between(
+                                Instant.ofEpochMilli(startMillis), Instant.ofEpochMilli(endMillis)),
+                            Collections.emptySet(),
+                            true,
+                            1000,
+                            pageToken);
+                    @SuppressWarnings("unchecked")
+                    ReadRecordsResponse<HeartRateRecord> response =
+                        (ReadRecordsResponse<HeartRateRecord>)
+                            runBlocking(continuation -> client.readRecords(request, cast(continuation)));
+                    for (HeartRateRecord record : response.getRecords()) {
+                        for (HeartRateRecord.Sample sample : record.getSamples()) {
+                            long t = sample.getTime().toEpochMilli();
+                            if (t < startMillis || t > endMillis) continue;
+                            JSArray pair = new JSArray();
+                            pair.put(t / 1000);
+                            pair.put(sample.getBeatsPerMinute());
+                            samples.put(pair);
+                        }
+                    }
+                    pageToken = response.getPageToken();
+                } while (pageToken != null && !pageToken.isEmpty());
                 call.resolve(result);
             } catch (Throwable error) {
                 result.put("error", describe(error));

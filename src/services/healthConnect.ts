@@ -18,6 +18,8 @@ export interface HealthConnectStatus {
   canWriteSleep: boolean;
   /** May read sleep that a watch (through its app) or another app wrote. */
   canReadSleep: boolean;
+  /** May read heart rate any watch's app synced, to re-score a finished night. */
+  canReadHeartRate: boolean;
   statusText: string;
   granted: string[];
   sdkStatus: number;
@@ -46,6 +48,7 @@ interface SomnaHealthConnectPlugin {
     stages: HealthStageBlock[];
   }): Promise<HealthWriteResult>;
   readSleepSessions(options: { sinceMillis: number }): Promise<{ sessions?: RawWatchSession[]; error?: string }>;
+  readHeartRate(options: { startMillis: number; endMillis: number }): Promise<{ samples?: Array<[number, number]>; error?: string }>;
   openHealthConnectSettings(): Promise<void>;
 }
 
@@ -72,6 +75,7 @@ const UNAVAILABLE: HealthConnectStatus = {
   available: false,
   canWriteSleep: false,
   canReadSleep: false,
+  canReadHeartRate: false,
   statusText: 'Health Connect is only available in the Android app.',
   granted: [],
   sdkStatus: 0,
@@ -85,6 +89,7 @@ export async function getHealthConnectStatus(): Promise<HealthConnectStatus> {
       available: Boolean(status?.available),
       canWriteSleep: Boolean(status?.canWriteSleep),
       canReadSleep: Boolean(status?.canReadSleep),
+      canReadHeartRate: Boolean(status?.canReadHeartRate),
       statusText: status?.statusText ?? 'Health Connect status unknown',
       granted: Array.isArray(status?.granted) ? status.granted : [],
       sdkStatus: Number(status?.sdkStatus ?? 0),
@@ -153,6 +158,19 @@ export async function readWatchNights(sinceMillis: number): Promise<WatchNight[]
       .map(summariseWatchSession)
       .filter((night): night is WatchNight => night !== null)
       .sort((a, b) => a.endTimeMillis - b.endTimeMillis);
+  } catch {
+    return [];
+  }
+}
+
+/** [unix seconds, bpm] from Health Connect between the two times, ascending. Empty when not permitted. */
+export async function readHeartRate(startMillis: number, endMillis: number): Promise<Array<[number, number]>> {
+  if (!healthConnectSupported) return [];
+  try {
+    const result = await SomnaHealthConnect.readHeartRate({ startMillis, endMillis });
+    return (result?.samples ?? [])
+      .filter((p) => Array.isArray(p) && Number.isFinite(p[0]) && p[1] >= 25 && p[1] <= 250)
+      .sort((a, b) => a[0] - b[0]);
   } catch {
     return [];
   }

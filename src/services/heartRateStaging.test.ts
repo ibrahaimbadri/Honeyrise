@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { refineStagesWithHeartRate } from './heartRateStaging.ts';
+import { refineStagesWithHeartRate, rescoreWithHeartRate } from './heartRateStaging.ts';
+import { summarizeSleepSession } from '../utils/sensorMath.ts';
 import type { SleepEpoch } from '../utils/sensorMath.ts';
 
 const T0 = 1_800_000_000; // unix seconds
@@ -68,4 +69,18 @@ test('a short night or too few readings leaves the phone stages alone', () => {
   assert.equal(refineStagesWithHeartRate(epochs.slice(0, 20), hr).applied, false);
   assert.equal(refineStagesWithHeartRate(epochs, hr.slice(0, 30)).applied, false);
   assert.equal(refineStagesWithHeartRate(epochs, []).epochs, epochs);
+});
+
+test('Health Connect heart rate at one reading a minute re-scores a finished night; sparse data does not', () => {
+  const { epochs, hr } = night();
+  const session = summarizeSleepSession('n1', T0 * 1000, (T0 + 180 * 60) * 1000, '07:00', epochs);
+  const perMinute = hr.filter(([t]) => (t - T0) % 60 === ((Math.floor((t - T0) / 60) % 12) * 5));
+  const next = rescoreWithHeartRate(session, perMinute);
+  assert.ok(next?.watch, 'per-minute readings should re-score the night');
+  assert.equal(next.watch.readings, perMinute.length);
+  assert.ok(stagesIn({ epochs: next.epochs } as ReturnType<typeof refineStagesWithHeartRate>, 32, 43).has('Deep Slow-Wave'));
+  assert.ok(next.timeInDeepMinutes > session.timeInDeepMinutes);
+
+  const everyTenMinutes = hr.filter(([t]) => (t - T0) % 600 === 0);
+  assert.equal(rescoreWithHeartRate(session, everyTenMinutes), null);
 });

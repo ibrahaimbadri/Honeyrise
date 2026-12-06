@@ -24,6 +24,7 @@ import { somnaSleepStageEngine } from '../services/sleepStageEngine.ts';
 import {
   getHealthConnectStatus,
   readWatchNights,
+  readHeartRate,
   healthConnectSupported,
   requestHealthPermissions,
   writeNightToHealthConnect,
@@ -31,6 +32,7 @@ import {
 import type { HealthConnectStatus } from '../services/healthConnect.ts';
 import { clearAllData, deleteSession, exportAllData, getCalibrationHistory, saveCalibrationHistory, getSessions, getSettings, importAllData, onStorageError, saveSettings, saveSession } from '../services/storageService.ts';
 import type { AlarmEntry, PhasePlan, UserSettings, Weekday } from '../services/storageService.ts';
+import { rescoreWithHeartRate } from '../services/heartRateStaging.ts';
 import { DEFAULT_PHASE_PLAN, MAX_EXTRA_ALARMS } from '../services/storageService.ts';
 import {
   applyDuePhaseStep,
@@ -606,6 +608,17 @@ export const SleepEngineProvider: React.FC<{ children: React.ReactNode }> = ({ c
       saveCalibrationHistory(merged);
       setCalibrationHistory(merged);
     }
+
+    // Recent nights the paired watch did not cover: re-score them with heart rate any watch's app synced to
+    // Health Connect. Those apps often sync hours after waking, so this retries until the night is 3 days old.
+    let rescored = 0;
+    for (const session of getSessions()) {
+      if (session.watch || session.endTime < Date.now() - 3 * 24 * 60 * 60 * 1000) continue;
+      const hr = await readHeartRate(session.startTime - 10 * 60 * 1000, session.endTime);
+      const next = hr.length ? rescoreWithHeartRate(session, hr) : null;
+      if (next && saveSession(next).ok) rescored++;
+    }
+    if (rescored) setSessions(getSessions());
   }, []);
 
   const refreshHealthStatus = useCallback(async () => {

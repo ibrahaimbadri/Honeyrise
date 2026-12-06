@@ -11,7 +11,8 @@
  * Like the actigraphy pass, this runs once on a finished night. It never decides the live alarm.
  * Minutes without a watch reading are left to the phone classifier and reported as not worn.
  */
-import type { SleepEpoch, SleepStageType } from '../utils/sensorMath.ts';
+import { summarizeSleepSession } from '../utils/sensorMath.ts';
+import type { SleepEpoch, SleepSessionSummary, SleepStageType, WatchNightSummary } from '../utils/sensorMath.ts';
 
 // Tuning knobs, deliberately named (hardware and people differ; adjust from real nights, not guesses).
 export const HR_STAGING = {
@@ -80,7 +81,11 @@ const asleep = (s: SleepStageType) => s !== 'Awake' && s !== 'Sleep Latency';
  * @param hr [unix seconds, bpm] pairs from the watch, ascending.
  * Epoch `timestamp` is the END of its minute (as written by the stage engine).
  */
-export function refineStagesWithHeartRate(epochs: SleepEpoch[], hr: Array<[number, number]>): HeartRateRefinement {
+export function refineStagesWithHeartRate(
+  epochs: SleepEpoch[],
+  hr: Array<[number, number]>,
+  { minReadings = HR_STAGING.minReadings }: { minReadings?: number } = {}
+): HeartRateRefinement {
   const none = (reason: string): HeartRateRefinement => ({
     epochs, applied: false, reason, notWornMinutes: 0,
     changed: { awake: 0, deep: 0, rem: 0, light: 0 }, sleepingLowBpm: null, avgBpm: null,
@@ -98,7 +103,7 @@ export function refineStagesWithHeartRate(epochs: SleepEpoch[], hr: Array<[numbe
     let k = j;
     while (k < hr.length && hr[k][0] < end) perEpoch[i].push(hr[k++][1]);
   }
-  const worn = perEpoch.map((v) => v.length >= HR_STAGING.minReadings);
+  const worn = perEpoch.map((v) => v.length >= minReadings);
   const bpm = perEpoch.map((v, i) => (worn[i] ? v.reduce((a, b) => a + b, 0) / v.length : NaN));
 
   // Not worn only counts inside the recording, not before the watch connected or after it stopped.
@@ -118,7 +123,7 @@ export function refineStagesWithHeartRate(epochs: SleepEpoch[], hr: Array<[numbe
   const spread = epochs.map((_, i) => {
     const w: number[] = [];
     for (let x = Math.max(0, i - 2); x <= Math.min(epochs.length - 1, i + 2); x++) w.push(...perEpoch[x]);
-    return w.length >= HR_STAGING.minReadings * 3 ? sd(w) : NaN;
+    return w.length >= minReadings * 3 ? sd(w) : NaN;
   });
   const rise = bpm.map((b, i) => b - level[i]);
   const still = (i: number) => epochs[i].movementIntensity <= HR_STAGING.stillMovement;
@@ -232,4 +237,39 @@ export function refineStagesWithHeartRate(epochs: SleepEpoch[], hr: Array<[numbe
     surges,
     sleepMinutesWithHr: sleepIdx.length,
   };
+}
+
+/** The per-night numbers stored on a session once heart rate re-scored it. */
+export function watchSummary(heart: HeartRateRefinement, readings: number): WatchNightSummary {
+  const c = heart.changed;
+  return {
+    readings,
+    notWornMinutes: heart.notWornMinutes,
+    sleepingLowBpm: heart.sleepingLowBpm,
+    avgBpm: heart.avgBpm,
+    rescoredMinutes: c.awake + c.deep + c.rem + c.light,
+    settleBpm: heart.settleBpm,
+    firstHalfBpm: heart.firstHalfBpm,
+    secondHalfBpm: heart.secondHalfBpm,
+    lowAtFraction: heart.lowAtFraction,
+    surges: heart.surges,
+    sleepMinutesWithHr: heart.sleepMinutesWithHr,
+  };
+}
+
+/**
+ * Re-scores an already finished night with heart rate that arrived later: any watch whose app syncs to
+ * Health Connect, usually some time after waking. Null when the readings do not cover the night well enough.
+ * ponytail: one reading per minute counts as worn, since Health Connect sources range from every second to
+ * every few minutes; minute-level surges from a single reading are noisier than the 5 s IDO stream.
+ */
+export function rescoreWithHeartRate(session: SleepSessionSummary, hr: Array<[number, number]>): SleepSessionSummary | null {
+  const heart = refineStagesWithHeartRate(session.epochs, hr, { minReadings: 1 });
+  if (!heart.applied) return null;
+  const next = summarizeSleepSession(session.id, session.startTime, session.endTime, session.targetWakeTime24, heart.epochs, {
+    endReason: session.endReason,
+    smartWakeFired: session.smartWakeFired,
+  });
+  next.watch = watchSummary(heart, hr.length);
+  return next;
 }

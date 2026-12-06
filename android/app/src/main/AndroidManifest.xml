@@ -33,6 +33,8 @@
     <!-- Health Connect: opt-in write-back of a finished night -->
     <uses-permission android:name="android.permission.health.WRITE_SLEEP" />
     <uses-permission android:name="android.permission.health.READ_SLEEP" />
+    <!-- Heart rate any watch's app syncs to Health Connect, used to re-score a finished night -->
+    <uses-permission android:name="android.permission.health.READ_HEART_RATE" />
 
     <!-- Health Connect is a separate app on Android 9-13; make it discoverable. -->
     <queries>

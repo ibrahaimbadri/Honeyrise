@@ -100,15 +100,23 @@ This matters more than the feature list:
 
 ## Supported watches
 
-A watch is optional. When paired, the app reads heart rate and steps from
-watches that speak IDO's Bluetooth protocol (service `0x0AF0`), the one behind
-NoiseFit. Only watches advertising that service appear in the pairing list.
+A watch is optional. There are two ways in:
+
+- **Direct Bluetooth** (live all night, every 5 s): watches that speak IDO's
+  Bluetooth protocol (service `0x0AF0`), the one behind NoiseFit. Only watches
+  advertising that service appear in the pairing list.
+- **Health Connect** (any brand): if your watch's app syncs heart rate to Health
+  Connect, connect Health Connect in the Trends tab. Each time you open the app,
+  nights from the last 3 days that have no watch data are re-scored with that
+  heart rate. Watch apps often sync hours after you wake, so the re-score may
+  come later in the day. It needs at least one reading a minute; watches that
+  measure every 10 minutes are too sparse to stage sleep.
 
 | Watch | Status |
 |---|---|
-| Noise "Active GPS" | ✅ Tested |
-| Other Noise / IDO-based watches | ❓ Untested; likely to pair, may need per-model tweaks |
-| Other brands (Mi Band, Amazfit, Galaxy Watch, …) | ❌ Different protocol, not supported |
+| Noise "Active GPS" | ✅ Tested (Bluetooth) |
+| Other Noise / IDO-based watches | ❓ Untested over Bluetooth; likely to pair, may need per-model tweaks |
+| Other brands (Pixel Watch, Galaxy Watch, Fitbit, Amazfit, …) | ❓ Health Connect only, untested |
 
 **Tried another watch?** Open an issue with the model name, whether it showed
 up in the pairing list, and whether heart rate and steps synced. Success or
