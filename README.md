@@ -1,4 +1,4 @@
-# Honeyrise
+# SomnaCycle
 
 A cycle-aligned sleep alarm. You tell it when you need to wake up; it works
 backwards from your **own** ultradian cycle length to suggest bedtimes, wakes you
