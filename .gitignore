@@ -1,0 +1,24 @@
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+.env*
+
+# Build artifacts: publish APKs via GitHub Releases
+*.apk
+src.zip
+
+# Editor / AI-tool scratch
+.aistudio/
+.antigravity/
+.claude/
+
+# Raw audio sources (processed copies live in public/audio and android res/raw)
+*.wav
+alarm_tones/
+
+# Downloaded dataset (re-fetch with research/sleep_model/fetch.py) and personal watch captures
+research/sleep_model/data/
+research/watch/captures/

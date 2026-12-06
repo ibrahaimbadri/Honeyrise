@@ -1,0 +1,168 @@
+/**
+ * Health Connect bridge (Android only).
+ *
+ * The native plugin writes exactly one finished session, once, with a stable
+ * client record id so a retry replaces instead of duplicating. On the web every
+ * call degrades to "not available" — there is no browser equivalent.
+ */
+
+import { Capacitor, registerPlugin } from '@capacitor/core';
+import type { SleepSessionSummary } from '../utils/sensorMath.ts';
+import { buildHealthStageBlocks } from '../utils/healthStages.ts';
+import type { HealthStageBlock } from '../utils/healthStages.ts';
+import { summariseWatchSession } from './wakeQuality.ts';
+import type { RawWatchSession, WatchNight } from './wakeQuality.ts';
+
+export interface HealthConnectStatus {
+  available: boolean;
+  canWriteSleep: boolean;
+  /** May read sleep that a watch (through its app) or another app wrote. */
+  canReadSleep: boolean;
+  statusText: string;
+  granted: string[];
+  sdkStatus: number;
+}
+
+export interface HealthPermissionResult {
+  granted: string[];
+  canWriteSleep: boolean;
+}
+
+export interface HealthWriteResult {
+  written: boolean;
+  clientRecordId?: string;
+  stageCount?: number;
+  error?: string;
+}
+
+interface SomnaHealthConnectPlugin {
+  getHealthStatus(): Promise<HealthConnectStatus>;
+  requestHealthPermissions(): Promise<HealthPermissionResult>;
+  writeSleepSession(options: {
+    startTimeMillis: number;
+    endTimeMillis: number;
+    title: string;
+    clientRecordId: string;
+    stages: HealthStageBlock[];
+  }): Promise<HealthWriteResult>;
+  readSleepSessions(options: { sinceMillis: number }): Promise<{ sessions?: RawWatchSession[]; error?: string }>;
+  openHealthConnectSettings(): Promise<void>;
+}
+
+const SomnaHealthConnect: SomnaHealthConnectPlugin = (() => {
+  if (typeof window === 'undefined') return null as unknown as SomnaHealthConnectPlugin;
+  try {
+    return registerPlugin<SomnaHealthConnectPlugin>('SomnaHealthConnect');
+  } catch {
+    return null as unknown as SomnaHealthConnectPlugin;
+  }
+})();
+
+export const healthConnectSupported =
+  typeof window !== 'undefined' &&
+  (() => {
+    try {
+      return Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
+    } catch {
+      return false;
+    }
+  })();
+
+const UNAVAILABLE: HealthConnectStatus = {
+  available: false,
+  canWriteSleep: false,
+  canReadSleep: false,
+  statusText: 'Health Connect is only available in the Android app.',
+  granted: [],
+  sdkStatus: 0,
+};
+
+export async function getHealthConnectStatus(): Promise<HealthConnectStatus> {
+  if (!healthConnectSupported) return { ...UNAVAILABLE };
+  try {
+    const status = await SomnaHealthConnect.getHealthStatus();
+    return {
+      available: Boolean(status?.available),
+      canWriteSleep: Boolean(status?.canWriteSleep),
+      canReadSleep: Boolean(status?.canReadSleep),
+      statusText: status?.statusText ?? 'Health Connect status unknown',
+      granted: Array.isArray(status?.granted) ? status.granted : [],
+      sdkStatus: Number(status?.sdkStatus ?? 0),
+    };
+  } catch (error) {
+    return {
+      ...UNAVAILABLE,
+      statusText: error instanceof Error ? error.message : 'Could not reach Health Connect.',
+    };
+  }
+}
+
+export async function requestHealthPermissions(): Promise<HealthPermissionResult> {
+  if (!healthConnectSupported) {
+    return { granted: [], canWriteSleep: false };
+  }
+  try {
+    const result = await SomnaHealthConnect.requestHealthPermissions();
+    return {
+      granted: Array.isArray(result?.granted) ? result.granted : [],
+      canWriteSleep: Boolean(result?.canWriteSleep),
+    };
+  } catch {
+    return { granted: [], canWriteSleep: false };
+  }
+}
+
+/**
+ * Writes one finished night. Refuses sessions shorter than 20 minutes because a
+ * partial session is not a meaningful sleep record.
+ */
+export async function writeNightToHealthConnect(
+  session: SleepSessionSummary
+): Promise<HealthWriteResult> {
+  if (!healthConnectSupported) {
+    return { written: false, error: 'Health Connect is only available in the Android app.' };
+  }
+  if (session.totalDurationMinutes < 20 || session.epochs.length === 0) {
+    return { written: false, error: 'That session was too short to write to Health Connect.' };
+  }
+
+  const stages = buildHealthStageBlocks(session.epochs, session.startTime, session.endTime);
+
+  try {
+    return await SomnaHealthConnect.writeSleepSession({
+      startTimeMillis: session.startTime,
+      endTimeMillis: session.endTime,
+      title: `Honeyrise · ${session.totalDurationMinutes} min`,
+      clientRecordId: `somna-${session.id}`,
+      stages,
+    });
+  } catch (error) {
+    return {
+      written: false,
+      error: error instanceof Error ? error.message : 'Health Connect rejected the session.',
+    };
+  }
+}
+
+/** Nights a watch or another app recorded since `sinceMillis`, oldest first. Empty when not permitted. */
+export async function readWatchNights(sinceMillis: number): Promise<WatchNight[]> {
+  if (!healthConnectSupported) return [];
+  try {
+    const result = await SomnaHealthConnect.readSleepSessions({ sinceMillis });
+    return (result?.sessions ?? [])
+      .map(summariseWatchSession)
+      .filter((night): night is WatchNight => night !== null)
+      .sort((a, b) => a.endTimeMillis - b.endTimeMillis);
+  } catch {
+    return [];
+  }
+}
+
+export async function openHealthConnectSettings(): Promise<void> {
+  if (!healthConnectSupported) return;
+  try {
+    await SomnaHealthConnect.openHealthConnectSettings();
+  } catch {
+    /* the settings screen is a convenience, not a requirement */
+  }
+}

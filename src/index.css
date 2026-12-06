@@ -1,0 +1,135 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --bg-oled: #070605;
+    --bg-eink: #0d0b09;
+    --bg-card: #161310;
+    --border-subtle: #26211c;
+    --text-primary: #a69680;
+    --text-muted: #6e6254;
+    --accent-amber: #d97736;
+    --accent-terracotta: #8c5a3c;
+    --accent-sage: #6b8e63;
+  }
+
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  html,
+  body {
+    background-color: #070605;
+    color: #a69680;
+    font-family: 'DM Sans Variable', 'DM Sans', system-ui, -apple-system, sans-serif;
+    /* `clip` avoids creating a scroll container, unlike `hidden`. A nested
+       scroll container here is what made the page need several swipes. */
+    overflow-x: clip;
+    max-width: 100vw;
+    width: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  #root {
+    min-height: 100vh;
+    min-height: 100dvh;
+  }
+
+  /* Keep native form controls in the dark palette. */
+  input[type='time'],
+  input[type='checkbox'] {
+    color-scheme: dark;
+  }
+
+  :focus-visible {
+    outline: 2px solid #d97736;
+    outline-offset: 2px;
+  }
+}
+
+.font-eink {
+  font-family: 'Literata Variable', 'Literata', Georgia, serif;
+}
+
+.font-mono-tabular {
+  font-family: 'JetBrains Mono Variable', 'JetBrains Mono', monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.eink-feathered {
+  text-shadow: 0 0 0.4px rgba(166, 150, 128, 0.35);
+}
+
+/* Amber 0.5 Hz visual beacon for the wake gate (deaf / phone-down nights). */
+@keyframes somna-beacon {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.beacon-pulse {
+  animation: somna-beacon 2s ease-in-out infinite;
+}
+
+@keyframes somna-rain {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: -24px 220px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .beacon-pulse {
+    animation: none;
+    opacity: 0.3;
+  }
+
+  * {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+/* Custom low-lux range input styling */
+input[type='range'].circadian-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  background: #26211c;
+  height: 6px;
+  border-radius: 999px;
+}
+
+input[type='range'].circadian-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #d97736;
+  border: 2px solid #0d0b09;
+  cursor: pointer;
+}
+
+input[type='range'].circadian-slider::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #d97736;
+  border: none;
+}
+
+/* Push the fixed bottom navigation above the Android gesture bar. */
+@supports (padding: env(safe-area-inset-bottom)) {
+  .safe-bottom {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}

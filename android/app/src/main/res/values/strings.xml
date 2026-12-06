@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Honeyrise</string>
+    <string name="title_activity_main">Honeyrise</string>
+    <string name="package_name">com.somnacycle.app</string>
+    <string name="custom_url_scheme">com.somnacycle.app</string>
+</resources>

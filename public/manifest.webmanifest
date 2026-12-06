@@ -1,0 +1,20 @@
+{
+  "name": "Honeyrise",
+  "short_name": "Honeyrise",
+  "description": "Cycle-aligned sleep alarm: reverse bedtime calculator, local sleep sensing, melodic alarms and a melatonin-safe reader.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#070605",
+  "theme_color": "#070605",
+  "categories": ["health", "lifestyle", "utilities"],
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
