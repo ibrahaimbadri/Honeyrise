@@ -806,9 +806,9 @@ export const CyclePlannerView: React.FC = () => {
         </div>
 
         <div className="rounded-xl bg-[#0D0B09] border border-[#26211C] p-2.5 text-[11px] leading-relaxed text-[#6E6254]">
-          Cycle length is yours to set: 90 minutes suits most people, and a phone cannot measure it
-          reliably. Time to fall asleep is learned from your own nights. Both only shape the suggested
-          bedtimes.
+          Cycle length starts at 90 minutes. A phone alone cannot measure it, so it only learns from
+          nights your watch recorded heart rate; you can always set it yourself. Time to fall asleep is
+          learned from every night. Both only shape the suggested bedtimes.
         </div>
 
         <div className="mt-3">

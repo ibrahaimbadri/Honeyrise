@@ -10,7 +10,7 @@ import React, {
 
 import { alarmService, computeNextDeadline } from '../services/alarmService.ts';
 import type { AlarmFireReason, AlarmStatus } from '../services/alarmService.ts';
-import { applyMorningCalibration } from '../services/calibrationService.ts';
+import { applyMorningCalibration, learnCycleFromLateNight } from '../services/calibrationService.ts';
 import type { CalibrationResult } from '../services/calibrationService.ts';
 import { somnaHaptics } from '../services/hapticEngine.ts';
 import type { AlarmOutputMode, HapticStrength } from '../services/hapticEngine.ts';
@@ -616,7 +616,11 @@ export const SleepEngineProvider: React.FC<{ children: React.ReactNode }> = ({ c
       if (session.watch || session.endTime < Date.now() - 3 * 24 * 60 * 60 * 1000) continue;
       const hr = await readHeartRate(session.startTime - 10 * 60 * 1000, session.endTime);
       const next = hr.length ? rescoreWithHeartRate(session, hr) : null;
-      if (next && saveSession(next).ok) rescored++;
+      if (next && saveSession(next).ok) {
+        rescored++;
+        const learned = learnCycleFromLateNight(next);
+        if (learned) setSettings(learned);
+      }
     }
     if (rescored) setSessions(getSessions());
   }, []);

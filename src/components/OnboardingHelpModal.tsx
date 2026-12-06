@@ -140,7 +140,7 @@ const STEPS: GuideStep[] = [
       {
         heading: 'What gets updated',
         detail:
-          'Measured sleep-onset time is averaged into your latency. Cycle length only changes when a night contains enough clean cycles to fit a period; otherwise it is held steady.',
+          'Measured sleep-onset time is averaged into your latency. Cycle length only changes on nights a watch recorded heart rate and the night contains enough clean cycles to fit a period; otherwise it is held steady.',
       },
       {
         heading: 'Snooze limits',

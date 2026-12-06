@@ -74,9 +74,11 @@ This matters more than the feature list:
 **Calibration**
 
 - Latency: exponential moving average (α = 0.2) of measured sleep onset.
-- Cycle length: fitted from REM-onset intervals in your hypnograms, weighted by
-  confidence. If a night has no usable fit, the value is **held steady** rather
-  than nudged by a feeling.
+- Cycle length: starts at 90 minutes and only learns from nights where a watch
+  recorded heart rate for at least 80% of your sleep. It is fitted from the gaps
+  between REM periods, weighted by confidence. A phone alone cannot detect REM
+  reliably, so phone-only nights, and nights without a usable fit, hold it
+  **steady**. You can always set it yourself.
 
 **Reader**
 

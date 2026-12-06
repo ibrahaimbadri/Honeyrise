@@ -393,16 +393,8 @@ export function computeCalibration(
   }
 
   // --- Cycle length: only from a fitted estimate, weighted by confidence.
-  let nextCycleMinutes = currentCycleMinutes;
-  let cycleDeltaMinutes = 0;
-  if (input.cycleEstimateMinutes !== null && input.cycleEstimateConfidence >= 0.35) {
-    const alpha = 0.15 * Math.max(0.3, input.cycleEstimateConfidence);
-    const blended = (1 - alpha) * currentCycleMinutes + alpha * input.cycleEstimateMinutes;
-    nextCycleMinutes = Number(
-      Math.max(CYCLE_RANGE.min, Math.min(CYCLE_RANGE.max, blended)).toFixed(2)
-    );
-    cycleDeltaMinutes = Number((nextCycleMinutes - currentCycleMinutes).toFixed(2));
-  }
+  const nextCycleMinutes = blendCycle(currentCycleMinutes, input.cycleEstimateMinutes, input.cycleEstimateConfidence);
+  const cycleDeltaMinutes = Number((nextCycleMinutes - currentCycleMinutes).toFixed(2));
 
   // --- Confidence in the *model*, shown to the user.
   const estimateConfidence = Math.round(input.cycleEstimateConfidence * 70);
@@ -424,6 +416,14 @@ export function computeCalibration(
     latencyDeltaMinutes,
     summary,
   };
+}
+
+/** Moves the cycle length a small, confidence-weighted step toward one night's estimate; unchanged without one. */
+export function blendCycle(current: number, estimateMinutes: number | null, confidence: number): number {
+  if (estimateMinutes === null || confidence < 0.35) return current;
+  const alpha = 0.15 * Math.max(0.3, confidence);
+  const blended = (1 - alpha) * current + alpha * estimateMinutes;
+  return Number(Math.max(CYCLE_RANGE.min, Math.min(CYCLE_RANGE.max, blended)).toFixed(2));
 }
 
 function buildSummary(
